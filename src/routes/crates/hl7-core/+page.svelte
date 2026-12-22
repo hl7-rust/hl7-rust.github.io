@@ -6,7 +6,7 @@
   import Callout from '#lib/components/Callout.svelte';
   import { crateBySlug } from '#lib/data/crates.js';
 
-  const crate = crateBySlug('hl7-2');
+  const crate = crateBySlug('hl7-core');
 
   const contents = [
     { id: 'what', label: 'What it is' },
@@ -16,13 +16,14 @@
     { id: 'modify', label: 'Modify and build' },
     { id: 'validate', label: 'Validate' },
     { id: 'versions', label: 'Versions' },
+    { id: 'v3', label: 'HL7 v3' },
     { id: 'cli', label: 'Command line' },
     { id: 'dependencies', label: 'Dependencies' },
     { id: 'name', label: 'A note on the name' },
     { id: 'related', label: 'Related crates' }
   ];
 
-  const generic = `let message = hl7_2::parse(text)?;
+  const generic = `let message = hl7_core::v2::parse(text)?;
 let tree = message.tree();
 
 assert_eq!(tree.name(), "ORU_R01");
@@ -33,18 +34,18 @@ let second = tree.find_all("OBX").nth(1).unwrap();
 assert_eq!(second.path(), "OBX[2]");
 assert_eq!(message.get("OBX[2]-3.2")?.as_deref(), Some("HDL Cholesterol"));`;
 
-  const schema = `let dictionary = hl7_2::Dictionary::from_json(r#"{
+  const schema = `let dictionary = hl7_core::v2::Dictionary::from_json(r#"{
   "inherits": "2.5",
   "segments": { "ZAC": ["SI", "XPN", "DT"] }
 }"#, "acme")?;
 
-let options = hl7_2::Options::new().with_dictionary(std::sync::Arc::new(dictionary));
-let message = hl7_2::parse_with_options(text, &options)?;
+let options = hl7_core::v2::Options::new().with_dictionary(std::sync::Arc::new(dictionary));
+let message = hl7_core::v2::parse_with_options(text, &options)?;
 
 // The vendor's own segment now reads like any standard one.
 assert_eq!(message.tree().find("XPN.2").unwrap().text(), "JOHN");`;
 
-  const structMode = `use hl7_2::{FromHl7, Raw};
+  const structMode = `use hl7_core::v2::{FromHl7, Raw};
 
 #[derive(FromHl7)]
 struct Admission {
@@ -54,7 +55,7 @@ struct Admission {
     #[hl7(raw)]        raw: Raw,
 }
 
-let admission: Admission = hl7_2::parse(text)?.decode()?;
+let admission: Admission = hl7_core::v2::parse(text)?.decode()?;
 assert_eq!(admission.patient_id, "241900");
 
 // The one vendor field no struct models — same object, no second parse.
@@ -69,13 +70,13 @@ ADT_A01
       ZAC.2.2 = JOHN    [ZAC[1]-2[1].2]
     ZAC.3 = 20260814    [ZAC[1]-3[1]]`;
 
-  const modify = `let mut message = hl7_2::parse(text)?;
+  const modify = `let mut message = hl7_core::v2::parse(text)?;
 message.set("PID-5.2", "EVELYN")?;      // escapes delimiters in the value
 message.append_segment("NTE")?;
 message.set("NTE[2]-3", "Amended.")?;
 let er7 = message.to_er7();             // valid ER7, ready to send`;
 
-  const ack = `let ack = hl7_2::builder::acknowledge(&message, "AA", "ACK00001", "20260814080100")?
+  const ack = `let ack = hl7_core::v2::builder::acknowledge(&message, "AA", "ACK00001", "20260814080100")?
     .build_valid()?;
 assert_eq!(ack.get("MSA-2")?.as_deref(), Some("MSG00042"));`;
 
@@ -84,9 +85,9 @@ assert_eq!(ack.get("MSA-2")?.as_deref(), Some("MSG00042"));`;
     // error: MSA[1]-4[1]: "many" is not a valid NM value
 }`;
 
-  const strict = `let options = hl7_2::Options::new().strict();
-match hl7_2::parse_with_options(text, &options) {
-    Err(hl7_2::Error::Invalid(diagnostics)) => { /* every error-level finding */ }
+  const strict = `let options = hl7_core::v2::Options::new().strict();
+match hl7_core::v2::parse_with_options(text, &options) {
+    Err(hl7_core::v2::Error::Invalid(diagnostics)) => { /* every error-level finding */ }
     Ok(message) => { /* conformant */ }
     Err(other) => { /* not a message at all */ }
 }`;
@@ -97,9 +98,10 @@ hl7 v2 --check samples/adt_a01.hl7               # check it
 hl7 v2 --dictionary samples/acme.json vendor.hl7 # read a dialect
 hl7 v2 --set 'PID-8=F' --er7 samples/orm_o01.hl7 # edit and re-emit`;
 
-  const install = `cargo add hl7-2                     # library
-cargo add hl7-2 --features derive   # library with the derive macros
-cargo install hl7-cli               # command-line tool: hl7 v2`;
+  const install = `cargo add hl7-core                     # v2 and v3
+cargo add hl7-core --no-default-features --features v2
+cargo add hl7-core --features derive   # with the derive macros
+cargo install hl7-cli                  # command-line tool: hl7 v2`;
 </script>
 
 <DocPage lede={crate.tagline} {contents}>
@@ -216,6 +218,14 @@ cargo install hl7-cli               # command-line tool: hl7 v2`;
     See <a href="/docs/versions/">Versions and compatibility</a>.
   </p>
 
+  <h2 id="v3">HL7 v3</h2>
+  <p>
+    <code>hl7_core::v3</code> is a foundation, not a full implementation: the Reference Information
+    Model backbone classes, their data types, and the three-level message envelope. It reads XML
+    with <code>hl7-2-xml-lite-helper</code> and does not need <code>er7</code>. See the
+    <a href="/guides/hl7-v3/">HL7 v3 guide</a>.
+  </p>
+
   <h2 id="cli">Command line</h2>
   <CodeSample language="sh" code={cli} />
   <p>
@@ -228,7 +238,7 @@ cargo install hl7-cli               # command-line tool: hl7 v2`;
 
   <h2 id="dependencies">Dependencies</h2>
   <p>
-    One: <a href="https://crates.io/crates/er7"><code>er7</code></a>, which has none of its own. The
+    For v2, one: <a href="https://crates.io/crates/er7"><code>er7</code></a>, which has none of its own. The
     JSON reader that loads dictionaries is hand-written here for the same reason the sibling crates
     hand-write their writers — in a domain where dependency trees get audited, a two-crate tree is
     worth a few hundred lines. Enabling the <code>derive</code> feature adds
@@ -238,11 +248,10 @@ cargo install hl7-cli               # command-line tool: hl7 v2`;
 
   <h2 id="name">A note on the name</h2>
   <p>
-    The crate is published as <code>hl7-2</code>. The package could not take the readable name because
-    <code>hl7-v2</code> on crates.io is an unrelated crate, and the rest of the workspace was renamed
-    from <code>hl7-v2*</code> to <code>hl7-2*</code> for consistency with it. The archived
-    repositories those directories came from still carry the original names. The binary this crate
-    used to install, <code>hl7-v2</code>, is now <code>hl7 v2</code> in <code>hl7-cli</code>.
+    This crate replaces <code>hl7-2</code> and <code>hl7-3</code>. Their code is now its
+    <code>v2</code> and <code>v3</code> modules: change <code>hl7_2::</code> to
+    <code>hl7_core::v2::</code> and <code>hl7_3::</code> to <code>hl7_core::v3::</code>. Code that
+    uses <code>hl7::v2</code> or <code>hl7::v3</code> needs no change.
   </p>
 
   <RelatedCrates slugs={crate.related} />
